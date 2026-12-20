@@ -2,37 +2,38 @@
 
 **触觉渲染引擎 · Virtual Immersion · Phase 3**
 
-Press a virtual surface, hold still, then slide across it. What changes when the material changes? Which of those changes should a feedback device reproduce?
+Press a virtual surface, hold still, then slide across it. What changes when the material changes? Which changes should a feedback device reproduce?
 
-`tactile-rendering-engine` is the third project in the Virtual Immersion series. It connects virtual contact, material response and tactile feedback. The immediate goal is to describe a touch precisely enough to replay it, compare a prediction with an observation and decide which parts of the response matter for rendering.
+`tactile-rendering-engine` follows a touch from prescribed motion through contact geometry to a predicted force and a field of marker displacements. The aim is to separate the effects of motion, geometry and material response before choosing what a device should render.
 
-**v0.1.0 is a documentation release.** It contains the system architecture, interface contracts and a guide to designing a compatible experiment. The response model is still experimental. This repository contains no executable engine, datasets or reference runs. There is nothing to install.
+**v0.1.1 is the first source baseline.** It includes the offline engine, synthetic generator, reference models, evaluation tools and tests. Experiments use an external profile supplied by the operator. No profile, measurements or reference scores ship with the source. The response model is experimental. Physical transfer, feedback delivery and perceptual fidelity remain open.
 
-[Status](#status) · [Project lineage](#project-lineage) · [Five-layer pipeline](#five-layer-pipeline) · [Usage](#usage) · [Validation](#validation) · [Repository structure](#repository-structure)
+[Status](#status) · [Project lineage](#project-lineage) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Reproduction](#reproduction) · [Repository structure](#repository-structure) · [Roadmap](#roadmap)
 
 ## Status
 
-| Area | What the design covers | Open question |
+| Area | In this baseline | What remains open |
 | --- | --- | --- |
-| Motion and contact | Replay a press or a stroke against a surface on a shared timeline | Can independent observations be aligned to the same event? |
-| Material response | Predict force and a field of marker displacements from the contact history and material description | Which model transfers to new motions and materials? |
-| Real-to-simulation comparison | Compare a physical observation with a prediction for the corresponding motion | How much disagreement comes from timing, geometry or material response? |
-| Tactile targets | Select the response features that a device should reproduce | Which features preserve a perceptible material difference? |
-| Feedback | Compare the requested effect with an independent measurement of the delivered effect | Can a user distinguish the intended materials across devices? |
+| World state | Prescribed presses and strokes, timestamped pose replay, procedural geometry | Agreement with independently observed motion |
+| Contact detection | Plane and sphere contacts, local bases, footprints, motion states and replay checks | Sensitivity to alignment and incomplete views |
+| Material response | Analytic reference, force correction and a low-rank marker correction for strokes | Model choice and transfer to unseen material families |
+| Evaluation | Grouped splits, fault injection, per-action errors, source and input identity checks | Independent physical observations |
+| Tactile targets and actuation | Design and interface documentation | Target selection, device mapping, measured feedback and human evaluation |
 
 ## Project lineage
 
 - [Phase 1 · isaacsim-rigid-contact-pipeline](https://github.com/Heathcliff3302/isaacsim-rigid-contact-pipeline) established a rigid-contact reference in Isaac Sim and a way to record and replay interactions.
-- [Phase 2 · tactile-render-stack](https://github.com/Heathcliff3302/tactile-render-stack) moved rigid contact to a CPU pipeline and connected five layers through explicit contracts.
-- **Phase 3 · tactile-rendering-engine** keeps the five-layer architecture and follows the response from a virtual contact through to the effect a person receives. Material response is the current focus. Measurement devices connect through an observation interface.
+- [Phase 2 · tactile-render-stack](https://github.com/Heathcliff3302/tactile-render-stack) moved rigid contact into a CPU pipeline and connected five layers through explicit contracts.
+- **Phase 3 · tactile-rendering-engine** keeps that architecture and asks which observable features of a material response matter for rendering. The first source release covers the offline path through the material response layer. Sensing and feedback devices can be evaluated separately.
 
-## Five-layer pipeline
+## Pipeline
 
 ```mermaid
 flowchart LR
     W[World state] --> C[Contact field]
-    C --> R[Material response]
-    A[Material description] --> R
+    C --> Q[Motion and contact query]
+    A[Material description] --> Q
+    Q --> R[Material response]
     R --> P[Predicted touch]
     P --> E[Response comparison]
     O[Observed touch] --> E
@@ -43,26 +44,87 @@ flowchart LR
     T -.-> V
 ```
 
-Solid arrows describe the offline comparison. Dashed arrows show the planned feedback path. A force prediction can agree with a recorded touch while a device still fails to reproduce it. The two comparisons therefore need separate evidence.
+Solid arrows show the offline experiment. Dashed arrows show the planned feedback path. A prescribed motion stays fixed during replay. The evaluator holds the observed response separately so that a model cannot read the answer from its query.
 
-See [Architecture](docs/architecture.md) for the responsibilities of each layer and the boundary between replay and feedback.
+See [Architecture](docs/architecture.md) for layer responsibilities and [Interfaces](docs/interfaces.md) for units, frames and missing values.
 
-## Usage
+## Quick start
 
-Start with the [press and stroke walkthrough](docs/usage.md). It follows a single touch from its motion record to a comparison of force and marker motion. Use the [interface reference](docs/interfaces.md) to map your own records onto the same timeline.
+Use a clean checkout and a Python virtual environment. The following commands inspect the source and exercise the configuration boundary without an experiment profile.
 
-A useful first check is a tilted press. The force along the surface normal can differ from the force along a fixed body axis. A comparison that silently substitutes one for the other may attribute a change in orientation to the material.
+```bash
+git clone https://github.com/Heathcliff3302/tactile-rendering-engine.git
+cd tactile-rendering-engine
+git switch --detach v0.1.1
+python -m venv .venv
+# Linux or macOS
+source .venv/bin/activate
+# Windows PowerShell
+# .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python tools/check_profile.py --keys --tests
+python tools/reproduce.py --plan
+python -m pytest -q tests/test_profile.py
+```
 
-## Validation
+### Run with a local profile
 
-Report loading, holding, release and sliding separately. Count the observations available for each comparison. A lower average force error can hide a worse loading response, and a missing marker can look like perfect agreement if both records fill the gap with zero.
+Set `TRE_PROFILE` to the absolute path of a compatible JSON file **outside the checkout**. Read the [profile and usage guide](docs/usage.md) before starting. The engine rejects a missing profile. The key inventory describes dependencies and does not generate a scene.
 
-Physical agreement, feedback delivery and perceptual fidelity remain open. This release makes no accuracy, real-time performance or hardware compatibility claim.
+```powershell
+$env:TRE_PROFILE = (Resolve-Path $ProfileFile).Path
+```
+
+```bash
+export TRE_PROFILE="$PROFILE_FILE"
+```
+
+Use the commands for your shell after assigning the path variable. Then check the profile and run a press and a stroke.
+
+```bash
+python tools/check_profile.py --tests
+python -m benchmark.check_scene
+python tools/verify_light.py
+```
+
+The smoke check verifies replay, strict episode loading and rejection of a modified record. The isolation check repeats it from a temporary copy and verifies failure when the profile is removed. Neither requires a display. For an interactive view, install `python -m pip install -e ".[viz]"` and run `python -m contact_field.view`.
+
+## Reproduction
+
+Use a clean working copy for each full run. The runner refuses to replace existing results.
+
+```bash
+git rev-parse HEAD
+python tools/reproduce.py
+python -m pytest -q -rs
+python tools/s2r3_replay.py
+```
+
+Keep the commit ID with the generated matrix manifest, selection record and score report. Compare results only after checking that the input profile, action split and scoring revision agree. The historical control intentionally fails the unloading and stroke checks. The runner verifies those failures separately from the final candidate.
+
+Read the [evaluation protocol](docs/evaluation.md) to trace an error back to the contact record, distinguish a failing control from a broken run, and compare loading, holding, release and sliding.
 
 ## Repository structure
 
-| Document | Use it to |
+| Directory | Responsibility |
 | --- | --- |
-| [Architecture](docs/architecture.md) | Locate the producer and consumer of each record |
-| [Interfaces](docs/interfaces.md) | Check field meanings, coordinate frames, units and missing values |
-| [Usage](docs/usage.md) | Plan a replay, compare materials and diagnose an invalid comparison |
+| [tre_config](tre_config/) | Explicit external profile loading and change detection |
+| [world](world/) | Procedural geometry, MuJoCo motion, clocks and pose streams |
+| [contact_field](contact_field/) | Surface sampling, contact geometry, kinematics, replay and visualization |
+| [episode_contract](episode_contract/) | Material descriptions, contact summaries, model queries and response records |
+| [synth](synth/) | Synthetic contact response, trajectory generation and observation noise |
+| [forward_models](forward_models/) | Analytic references and learned predictors |
+| [benchmark](benchmark/) | Data identity, grouped splits, ablations, metrics and acceptance checks |
+| [experiments](experiments/) | Material sensitivity entry point and local output directory |
+| [tools](tools/) | Reproduction, model selection, scoring, diagnostics and replay |
+| [tests](tests/) | Contract, geometry, model and configuration regression tests |
+| [docs](docs/) | Architecture, interfaces, experiment design and evaluation |
+
+## Roadmap
+
+- Compare repeated physical presses against virtual replay on a common clock and in a shared frame.
+- Test material identification on held-out trajectories. Keep timing and geometry errors visible during fitting.
+- Select device-independent targets that preserve material differences across directions and speeds.
+- Measure delivered feedback separately from the requested effect, then evaluate what people can distinguish.
+
+The [v0.1.0 tag](https://github.com/Heathcliff3302/tactile-rendering-engine/tree/v0.1.0) preserves the original architecture and interface documentation.

@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Architecture](architecture.md) · [Usage](usage.md)
 
-This document defines the meaning of the records exchanged during an offline touch experiment. Names identify logical operations and fields. The release leaves storage format, transport and implementation language open.
+This document defines the records exchanged during an offline touch experiment. The [Python episode implementation](../episode_contract/episode.py) stores metadata in `episode.json` and arrays in `arrays.npz`. Keep the referenced contact record with the episode when moving a run.
 
 ## Operations
 
@@ -10,14 +10,14 @@ This document defines the meaning of the records exchanged during an offline tou
 | --- | --- | --- |
 | `EpisodeV2.load` | An episode and its referenced contact record | An episode whose clock, poses, contact summary and record identity agree |
 | `EpisodeV2.query()` | An episode | `QueryV2`, with the observed response excluded |
-| `fit(episodes)` | Training episodes with observations, for models that need training | A model ready for prediction |
+| `fit(episodes)` | Training episodes with observations, for models that need training | Updates the predictor in place |
 | `predict(query)` | A single `QueryV2` | A predicted `TactileOut` on the query clock |
 
 An evaluator keeps the observed `EpisodeV2.out` separate until prediction is complete. The prediction and the observation have the same output contract. An episode identifier is for matching records. It must never serve as a lookup key for the answer during prediction.
 
 ## QueryV2
 
-Let **T** denote the number of timestamps, **C** the number of contact features and **M** the number of reference markers. A feature descriptor defines the order, meaning and unit of each contact column. A marker layout defines the reference positions and their order. The letters describe shapes, with no prescribed sampling rate or layout size in this document.
+Let **T** denote the number of timestamps, **C** the number of contact features and **M** the number of reference markers. The [feature descriptor](../episode_contract/contact_b.py) defines the order, meaning and unit of each contact column. The [marker layout](../episode_contract/markers.py) defines the reference positions and their order. Both records must agree on the sampling clock and marker convention.
 
 | Field | Form | Meaning |
 | --- | --- | --- |

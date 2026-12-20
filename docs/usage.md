@@ -4,6 +4,46 @@
 
 Use this walkthrough to design an adapter or review an experiment with your own motion and observation records. The example follows a press, a hold and a release. A stroke adds a sliding interval. The same checks apply to both actions.
 
+## Supply an experiment profile
+
+Install the [source checkout](../README.md#quick-start) in editable mode. The engine reads one UTF-8 JSON object from the absolute path in `TRE_PROFILE`. Keep that file outside the checkout. Start a new process after changing the file. The loader rejects missing files, duplicate keys, non-finite numbers and changes detected at a provenance check.
+
+Run `python tools/check_profile.py --keys --tests` to list the lookup names without a profile. Each dotted name traverses nested JSON objects. A name may select a complete table or object. Inspect the consuming code for its columns and units. The key list contains no example values.
+
+| Group | Meaning | Source |
+| --- | --- | --- |
+| `variant` | Geometry description, part roles, projection convention and response reference | [Profile validator](../world/variant.py) |
+| `geometry` | Motion programs, clocks, scene settings, observation layout, contracts and geometry checks | [World state](../world/), [contact field](../contact_field/), [contracts](../episode_contract/) |
+| `plane`, `materials` | Planar fixture, material tables, reference identity and material holdout | [Material library](../synth/library.py) |
+| `response`, `motion`, `ablation` | Response assumptions, action matrix and interventions | [Generator](../synth/layer3_gen.py) |
+| `model`, `matrix` | Predictor settings, inventory and split expectations | [Models](../forward_models/), [inventory](../benchmark/provenance.py) |
+| `sensitivity`, `validation` | Perturbations, thresholds and controls | [Sensitivity](../benchmark/l3_gates.py), [scoring](../tools/s2r3_score.py) |
+| `anchor`, `trace` | Independent geometry check and local visualization inputs | [Geometry check](../tools/s2_anchor.py), [trace renderer](../tools/example_trace.py) |
+| `tests` | Independent fixtures and expected results, grouped by test module | [Tests](../tests/) |
+
+Use `python tools/check_profile.py --tests` to check key availability, contract digests and inventory before running the [reproduction protocol](evaluation.md). This preflight cannot establish that a supplied material description is physically accurate.
+
+## Inspect a generated touch
+
+After generating a matrix, run the following from the checkout root in a Python session with the same environment. It selects a stroke from the inventory and checks the output clock against the query.
+
+```python
+from pathlib import Path
+import numpy as np
+from benchmark.provenance import read
+from episode_contract import EpisodeV2
+from tools.s2_models import AnalyticR2
+
+root = Path("experiments/layer3")
+order = read(root / "matrix.json")["spec"]["order"]
+key = next(name for name, seed in order if "__ballstroke_" in name)
+episode = EpisodeV2.load(root / "episodes" / key)
+query = episode.query()
+prediction = AnalyticR2().predict(query)
+np.testing.assert_array_equal(prediction.t_s, query.t_s)
+print(query.action_type, prediction.marker_disp_px.shape)
+```
+
 ## Prepare the records
 
 - Choose a question before selecting data. To compare response models, give each model the same query. To compare materials, keep the prescribed motion and geometry fixed where possible and collect a separate observation for each material.
