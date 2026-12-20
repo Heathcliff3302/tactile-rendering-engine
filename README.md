@@ -4,7 +4,7 @@ Press a virtual surface, hold still, then slide across it. What changes when the
 
 `tactile-rendering-engine` follows a touch from prescribed motion through contact geometry to a predicted force and a field of marker displacements. The aim is to separate the effects of motion, geometry and material response before choosing what a device should render.
 
-**v0.1.1 is the first source baseline.** It includes the offline engine, synthetic generator, reference models, evaluation tools and tests. Experiments use an external profile supplied by the operator. No profile, measurements or reference scores ship with the source. The response model is experimental. Physical transfer, feedback delivery and perceptual fidelity remain open.
+**v0.1.2** adds an independent synthetic rehearsal, a time-sensitive hold score and an offline route from instrumented presses to local model comparison. The original offline engine and evaluation pipeline remain available. Experiments use external operator inputs. No profile, measurements or reference scores ship with the source. Physical transfer, feedback delivery and perceptual fidelity remain open.
 
 [Status](#status) · [Project lineage](#project-lineage) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Reproduction](#reproduction) · [Repository structure](#repository-structure) · [Roadmap](#roadmap)
 
@@ -15,7 +15,8 @@ Press a virtual surface, hold still, then slide across it. What changes when the
 | World state | Prescribed presses and strokes, timestamped pose replay, procedural geometry | Agreement with independently observed motion |
 | Contact detection | Plane and sphere contacts, local bases, footprints, motion states and replay checks | Sensitivity to alignment and incomplete views |
 | Material response | Analytic reference, force correction and a low-rank marker correction for strokes | Model choice and transfer to unseen material families |
-| Evaluation | Grouped splits, fault injection, per-action errors, source and input identity checks | Independent physical observations |
+| Evaluation | Grouped splits, fault injection, per-action errors, source and input identity checks, independent timing veto | Physical measurements on held-out actions |
+| Calibration | Clock alignment, direct observation masks, fitting and label-free motion replay for axial presses | Instrument-specific uncertainty, geometry transfer and material attribution |
 | Tactile targets and actuation | Design and interface documentation | Target selection, device mapping, measured feedback and human evaluation |
 
 ## Project lineage
@@ -53,7 +54,7 @@ Use a clean checkout and a Python virtual environment. The following commands in
 ```bash
 git clone https://github.com/Heathcliff3302/tactile-rendering-engine.git
 cd tactile-rendering-engine
-git switch --detach v0.1.1
+git switch --detach v0.1.2
 python -m venv .venv
 # Linux or macOS
 source .venv/bin/activate
@@ -63,7 +64,14 @@ python -m pip install -e ".[dev]"
 python tools/check_profile.py --keys --tests
 python tools/reproduce.py --plan
 python -m pytest -q tests/test_profile.py
+python -m pytest -q tests/test_hold.py tests/test_calibrate.py tests/test_s3.py
 ```
+
+### Investigate a held press
+
+Use the [synthetic rehearsal](docs/rehearsal.md) to test whether a candidate preserves the timing of a force drop when the loading speed changes. The [hold scorer](docs/hold-calibration.md) evaluates the early level, remaining force, drop and time profile separately.
+
+For a bench experiment, start with [session import](docs/sessions.md). Inspect continuity and the measured motion before [fitting a local response](docs/hold-calibration.md#fit-and-evaluate). These commands use explicit files and work without a scene profile. The optional geometry replay still requires a compatible scene.
 
 ### Run with a local profile
 
@@ -107,6 +115,10 @@ Read the [evaluation protocol](docs/evaluation.md) to trace an error back to the
 | Directory | Responsibility |
 | --- | --- |
 | [tre_config](tre_config/) | Explicit external profile loading and change detection |
+| [tre_hold](tre_hold/) | Time-weighted hold metrics and analytical counterexamples |
+| [tre_s3](tre_s3/) | Independent synthetic calibration, controls and blind evaluation |
+| [tre_session](tre_session/) | Offline measurement import, validation and pose replay |
+| [tre_calibrate](tre_calibrate/) | Local response diagnostics and motion-only predictions |
 | [world](world/) | Procedural geometry, MuJoCo motion, clocks and pose streams |
 | [contact_field](contact_field/) | Surface sampling, contact geometry, kinematics, replay and visualization |
 | [episode_contract](episode_contract/) | Material descriptions, contact summaries, model queries and response records |

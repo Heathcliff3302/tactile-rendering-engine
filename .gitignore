@@ -8,6 +8,14 @@
 !/docs/*.md
 !/tre_config/
 !/tre_config/*.py
+!/tre_hold/
+!/tre_hold/*.py
+!/tre_s3/
+!/tre_s3/*.py
+!/tre_session/
+!/tre_session/*.py
+!/tre_calibrate/
+!/tre_calibrate/*.py
 !/benchmark/
 !/benchmark/*.py
 !/contact_field/

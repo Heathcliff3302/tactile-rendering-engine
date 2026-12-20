@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tactile-rendering-engine"
-version = "0.1.1"
-description = "A synthetic tactile rendering engine for contact simulation, material response and repeatable evaluation"
+version = "0.1.2"
+description = "Offline tactile rendering, independent rehearsal and instrumented contact validation"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.14", "mujoco>=3.2"]
 
@@ -15,7 +15,7 @@ viz = ["imageio>=2.31", "imageio-ffmpeg>=0.5", "pillow>=10"]
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["tre_config*", "world*", "contact_field*", "episode_contract*", "synth*", "forward_models*", "benchmark*"]
+include = ["tre_config*", "tre_hold*", "tre_s3*", "tre_session*", "tre_calibrate*", "world*", "contact_field*", "episode_contract*", "synth*", "forward_models*", "benchmark*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
