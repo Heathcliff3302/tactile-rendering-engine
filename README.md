@@ -1,7 +1,5 @@
 # tactile-rendering-engine
 
-**触觉渲染引擎 · Virtual Immersion · Phase 3**
-
 Press a virtual surface, hold still, then slide across it. What changes when the material changes? Which changes should a feedback device reproduce?
 
 `tactile-rendering-engine` follows a touch from prescribed motion through contact geometry to a predicted force and a field of marker displacements. The aim is to separate the effects of motion, geometry and material response before choosing what a device should render.
