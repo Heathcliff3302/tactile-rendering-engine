@@ -4,7 +4,7 @@ Press a virtual surface, hold still, then slide across it. What changes when the
 
 `tactile-rendering-engine` follows a touch from prescribed motion through contact geometry to a predicted force and a field of marker displacements. The aim is to separate the effects of motion, geometry and material response before choosing what a device should render.
 
-**v0.1.2** adds an independent synthetic rehearsal, a time-sensitive hold score and an offline route from instrumented presses to local model comparison. The original offline engine and evaluation pipeline remain available. Experiments use external operator inputs. No profile, measurements or reference scores ship with the source. Physical transfer, feedback delivery and perceptual fidelity remain open.
+**v0.1.3** accepts presses from rigs that measure position only while stationary: a hold bounded by measured pose and an explicit hold-only calibration that reports loading-history models as not evaluable. **v0.1.2** added an independent synthetic rehearsal, a time-sensitive hold score and an offline route from instrumented presses to local model comparison. The original offline engine and evaluation pipeline remain available. Experiments use external operator inputs. No profile, measurements or reference scores ship with the source. Physical transfer, feedback delivery and perceptual fidelity remain open.
 
 [Status](#status) · [Project lineage](#project-lineage) · [Pipeline](#pipeline) · [Quick start](#quick-start) · [Reproduction](#reproduction) · [Repository structure](#repository-structure) · [Roadmap](#roadmap)
 
@@ -54,7 +54,7 @@ Use a clean checkout and a Python virtual environment. The following commands in
 ```bash
 git clone https://github.com/Heathcliff3302/tactile-rendering-engine.git
 cd tactile-rendering-engine
-git switch --detach v0.1.2
+git switch --detach v0.1.3
 python -m venv .venv
 # Linux or macOS
 source .venv/bin/activate

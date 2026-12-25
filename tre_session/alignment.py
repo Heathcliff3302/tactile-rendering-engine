@@ -57,7 +57,7 @@ def _point_segments(a, gap):
     return segment, paired
 
 
-def _hold(a, policy, warnings):
+def _hold(a, policy, warnings, force_gap):
     """Choose the first sustained stationary contact by motion alone, then check support."""
     t, pos, seg = a["pose_t_s"], a["pose_pos_m"], a["pose_raw_segment"]
     contact = (seg > 0) & (pos[:, 2] < policy["contact_z_m"])
@@ -76,12 +76,36 @@ def _hold(a, policy, warnings):
         ft, pair = a["t_s"], a["pair_segment"]
         left = np.searchsorted(ft, start, side="right") - 1
         right = np.searchsorted(ft, end)
-        if left < 0 or right == len(ft) or pair[left] == 0 or pair[left] != pair[right]:
+        if not (left < 0 or right == len(ft) or pair[left] == 0 or pair[left] != pair[right]):
+            return start, end
+        # v0.1.3: a stop-and-read rig measures pose only while stationary, so the measured segment begins and ends
+        # with the hold itself. Accept when every force sample inside [start, end] is paired within one pair segment
+        # spanning the run, and no measured stationary contact continues across a pose break at either end.
+        lo, hi = np.searchsorted(ft, start, side="left"), np.searchsorted(ft, end, side="right")
+        inside = pair[lo:hi]
+        if (hi - lo < 2 or (inside == 0).any() or (inside != inside[0]).any()
+                or ft[hi - 1] - ft[lo] < policy["min_s"] - 2 * force_gap):
             warnings.append("Continuous force and pose support is missing across the hold")
+            return None, None
+        if _interrupted(seg, contact, pos, i, j, policy["drift_m"]):
+            warnings.append("Stationary contact continues across a pose gap at the hold boundary")
             return None, None
         return start, end
     warnings.append("No qualifying stationary contact in the raw pose stream")
     return None, None
+
+
+def _interrupted(seg, contact, pos, i, j, drift):
+    """True when the nearest valid pose across a break at either end of rows i..j is still in contact within drift."""
+    for k, step in ((i, -1), (j, 1)):
+        n = k + step
+        if not 0 <= n < len(seg) or seg[n] == seg[k]:
+            continue
+        while 0 <= n < len(seg) and seg[n] == 0:
+            n += step
+        if 0 <= n < len(seg) and contact[n] and np.linalg.norm(pos[n] - pos[k]) <= drift:
+            return True
+    return False
 
 
 def _counts(mask):
@@ -124,7 +148,7 @@ def align(a, spec):
             warnings.append("Discontinuous point tracks or reference changes")
         if not a["point_pair_valid"].all():
             warnings.append("Some point rows lack a direct observation or pose support")
-    start, end = _hold(a, spec["hold"], warnings)
+    start, end = _hold(a, spec["hold"], warnings, gap["force"])
     if start is not None:
         on_hold = (a["t_s"] >= start) & (a["t_s"] <= end)
         coverage["hold_pair"] = _counts(a["pair_valid"][on_hold])

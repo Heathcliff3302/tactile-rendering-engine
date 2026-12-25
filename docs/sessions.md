@@ -87,6 +87,10 @@ The importer uses consecutive original pose samples below `contact_z_m`. It look
 
 Valid force and pose pairs in a single segment must bracket the entire run. A gap disqualifies the interval without moving its start to a later force sample. Force amplitude and point visibility play no role in selecting the motion interval. `hold_start_s` and `hold_end_s` are absolute common seconds, both null when ineligible.
 
+Since v0.1.3 a run that fails this bracket is still eligible when the rig measured pose only while stationary. Every force sample within the run must then be paired within one pair segment, and these samples must span at least `min_s` less twice the force gap limit. The interval stays the pose run and is never widened or interpolated across a gap. The run is refused when stationary contact at the same position resumes across a pose break at either end, which indicates an interrupted hold. Inputs that satisfied the earlier bracket keep identical outputs.
+
+Known limitation, kept for identical outputs and scheduled for v0.1.4: when force samples coincide exactly with the pose samples at both run ends, the earlier bracket accepts a run that ends at a pose break although stationary contact continues afterwards. Independently clocked force and pose streams rarely produce exact coincidences. A strict expected-failure test records the case.
+
 `coverage` counts valid samples and supplied rows for raw motion, axial and lateral force, aligned pose and paired observations. For point data, `point_grid` also counts missing rows against all supplied frame times crossed with all point IDs seen in the session. This denominator cannot detect a point never listed anywhere. Eligible holds include paired coverage within the interval. A fraction with no supplied rows is null. Inspect `warnings` for discontinuities and missing support.
 
 The report records the input file SHA-256 digests, source, identifiers, declarations, clocks, gap and hold policy. `load_session` checks the report digest and the archive digest before exposing arrays. These checks detect accidental edits. Retain the source files and trusted report separately for an audit.

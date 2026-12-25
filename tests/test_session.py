@@ -327,3 +327,88 @@ def test_raw_pose_replay_has_no_observation_fields(case, tmp_path):
         field.save(directory)
         np.testing.assert_array_equal(load_world_record(directory).t_s, world.t_s)
         np.testing.assert_array_equal(load_record(directory).depth_m, field.depth_m)
+
+
+def _common(case, stream, row):
+    clock = case["manifest"]["clocks"][stream]
+    return clock["scale"] * row[0] + clock["offset_s"]
+
+
+def _invalidate(row):
+    row[1:-1] = [""] * (len(row) - 2)
+    row[-1] = 0
+
+
+def _stop_and_read(case):
+    """Pose measured only while stationary in the hold, as on a stop-and-read rig (v0.1.3). Force samples fall between
+    pose samples, so no force sample sits on a hold boundary and the v0.1.2 bracketing rule cannot be satisfied."""
+    clock = case["manifest"]["clocks"]["force"]
+    clock["offset_s"] += clock["scale"] / 2
+    for row in case["pose"]:
+        if not case["hold_start_s"] <= _common(case, "pose", row) <= case["hold_end_s"]:
+            _invalidate(row)
+    return case
+
+
+def test_stop_and_read_hold_is_bounded_by_measured_pose(tmp_path, case):
+    report, a = acquire(tmp_path, _stop_and_read(case))
+    assert report["eligible_hold"]
+    assert (report["hold_start_s"], report["hold_end_s"]) == (case["hold_start_s"], case["hold_end_s"])
+    inside = (a["t_s"] >= report["hold_start_s"]) & (a["t_s"] <= report["hold_end_s"])
+    assert inside.any() and a["pair_valid"][inside].all() and len(set(a["pair_segment"][inside])) == 1
+    outside = ~inside & a["force_valid"]
+    assert outside.any() and not a["pair_valid"][outside].any() and np.isnan(a["pos_m"][outside]).all()
+    before = np.searchsorted(a["t_s"], report["hold_start_s"], side="right") - 1
+    assert a["t_s"][before] < report["hold_start_s"] and not a["pair_valid"][before]   # v0.1.2 bracket fails here
+
+
+@pytest.mark.parametrize("fault", ["unpaired_force", "split_pair", "estimated_middle"])
+def test_stop_and_read_hold_rejects_missing_support(tmp_path, case, fault):
+    _stop_and_read(case)
+    in_hold = lambda stream, row: case["hold_start_s"] < _common(case, stream, row) < case["hold_end_s"]
+    if fault == "unpaired_force":
+        row = [r for r in case["force"] if in_hold("force", r)][1]
+        _invalidate(row)
+    elif fault == "split_pair":
+        rows = [r for r in case["force"] if in_hold("force", r)]
+        case["force"].remove(rows[len(rows) // 2])
+    else:
+        for row in case["pose"]:
+            if in_hold("pose", row):
+                _invalidate(row)
+    report, _ = acquire(tmp_path, case)
+    assert not report["eligible_hold"] and report["hold_start_s"] is report["hold_end_s"] is None
+    assert report["warnings"]
+
+
+def test_stop_and_read_hold_with_a_gap_in_the_middle_is_rejected(tmp_path, case):
+    """A measured run that is long enough but ends at a pose break while contact continues is an interrupted hold."""
+    _stop_and_read(case)
+    case["manifest"]["hold"]["min_s"] = (case["hold_end_s"] - case["hold_start_s"]) / 2
+    rows = [r for r in case["pose"] if r[-1]]
+    _invalidate(rows[-2])
+    report, _ = acquire(tmp_path, case)
+    assert not report["eligible_hold"] and report["hold_start_s"] is None
+    assert any("pose gap" in w for w in report["warnings"])
+
+
+@pytest.mark.xfail(strict=True, reason="Known v0.1.2 defect kept for bit-identical outputs; fix planned for v0.1.4: "
+                   "when force samples coincide with pose samples at both run ends, the v0.1.2 bracket accepts a run "
+                   "that ends at a pose break while stationary contact continues")
+def test_coincident_samples_do_not_hide_a_gap_in_the_hold(tmp_path, case):
+    case["manifest"]["hold"]["min_s"] = (case["hold_end_s"] - case["hold_start_s"]) / 2
+    rows = [r for r in case["pose"] if case["hold_start_s"] <= _common(case, "pose", r) <= case["hold_end_s"]]
+    _invalidate(rows[-2])
+    report, a = acquire(tmp_path, case)
+    assert report["hold_start_s"] in a["t_s"] and report["hold_end_s"] in a["t_s"]
+    assert not report["eligible_hold"]
+
+
+def test_stop_and_read_hold_one_pose_frame_short_of_min_s_is_rejected(tmp_path, case):
+    """The force-span tolerance (min_s - 2 force gaps) never replaces the pose-duration criterion."""
+    _stop_and_read(case)
+    frame = case["manifest"]["clocks"]["pose"]["scale"]
+    case["manifest"]["hold"]["min_s"] = case["hold_end_s"] - case["hold_start_s"] + frame
+    report, _ = acquire(tmp_path, case)
+    assert not report["eligible_hold"] and report["hold_start_s"] is None
+    assert "No qualifying stationary contact in the raw pose stream" in report["warnings"]
